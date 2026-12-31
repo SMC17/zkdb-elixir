@@ -44,6 +44,9 @@ defmodule ZkdbElixir do
   where right.sym == sym AND ts - window_ns <= right.ts <= ts.
 
   All sym arguments are lists of integer IDs (pre-interned).
+
+  Raises `ArgumentError` if a sym id is outside `0..4_294_967_295`, or if a
+  left timestamp minus `window_ns` does not fit in a signed 64-bit integer.
   """
   def wj_sum(_sym_l, _ts_l, _sym_r, _ts_r, _data_r, _window_ns),
     do: :erlang.nif_error(:nif_not_loaded)

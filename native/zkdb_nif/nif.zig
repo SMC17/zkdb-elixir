@@ -165,11 +165,16 @@ fn impl_wj_sum(env: ?*c.ErlNifEnv, argc: c_int, argv: [*c]const c.ERL_NIF_TERM) 
     if (sym_l_i64.len != ts_l.len or sym_r_i64.len != ts_r.len or sym_r_i64.len != data_r.len)
         return badArg(env);
 
-    // Cast i64 sym IDs to u32 for wj (symbols are u32 in zkdb)
+    // Symbols are u32 in zkdb. An id outside that range is a badarg: a panic
+    // here would take down the whole VM.
     const sym_l = alloc.alloc(u32, sym_l_i64.len) catch return badArg(env);
-    for (sym_l_i64, 0..) |s, i| sym_l[i] = @intCast(@max(0, s));
+    for (sym_l_i64, 0..) |s, i| sym_l[i] = std.math.cast(u32, s) orelse return badArg(env);
     const sym_r = alloc.alloc(u32, sym_r_i64.len) catch return badArg(env);
-    for (sym_r_i64, 0..) |s, i| sym_r[i] = @intCast(@max(0, s));
+    for (sym_r_i64, 0..) |s, i| sym_r[i] = std.math.cast(u32, s) orelse return badArg(env);
+
+    // Every window start must fit in i64, including rows whose symbol has no
+    // right-side data, so acceptance does not depend on the right table.
+    for (ts_l) |t| _ = std.math.sub(i64, t, window_ns) catch return badArg(env);
 
     // Inline window join sum (copy of wj.wjSumF64 logic to avoid import cycle)
     const out = alloc.alloc(f64, sym_l.len) catch return badArg(env);
@@ -199,7 +204,7 @@ fn impl_wj_sum(env: ?*c.ErlNifEnv, argc: c_int, argv: [*c]const c.ERL_NIF_TERM) 
         const t = ts_l[i];
         const entry = idx_map.get(sym) orelse continue;
         // Find window [t - window_ns, t]
-        const lo_ts = t - window_ns;
+        const lo_ts = t - window_ns; // range checked above
         var lo: usize = 0; var hi_lo: usize = entry.ts.len;
         while (lo < hi_lo) { const mid = lo + (hi_lo - lo) / 2; if (entry.ts[mid] < lo_ts) lo = mid + 1 else hi_lo = mid; }
         var hi: usize = lo; var hi_hi: usize = entry.ts.len;
