@@ -37,4 +37,32 @@ defmodule ZkdbElixirTest do
     )
     assert result == [6.0]
   end
+
+  test "wj_sum rejects symbol ids outside u32 on either side" do
+    for bad <- [-1, 4_294_967_296] do
+      assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum([bad], [10], [0], [9], [1.0], 5) end
+      assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum([0], [10], [bad], [9], [1.0], 5) end
+    end
+
+    max = 4_294_967_295
+    assert ZkdbElixir.wj_sum([max], [10], [max], [9], [1.0], 5) == [1.0]
+  end
+
+  test "wj_sum rejects a window start outside signed 64-bit" do
+    min = -9_223_372_036_854_775_808
+    max = 9_223_372_036_854_775_807
+
+    assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum([0], [min], [0], [9], [1.0], 1) end
+    assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum([0], [max], [0], [9], [1.0], -1) end
+    # Checked even when the symbol has no right-side rows.
+    assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum([1], [min], [0], [9], [1.0], 1) end
+    assert ZkdbElixir.wj_sum([0], [min], [0], [min], [1.0], 0) == [1.0]
+  end
+
+  # Inputs this large take the dirty-scheduler path.
+  test "wj_sum rejects bad input on the dirty scheduler too" do
+    ids = [-1 | List.duplicate(0, 10_000)]
+    ts = List.duplicate(10, 10_001)
+    assert_raise ArgumentError, fn -> ZkdbElixir.wj_sum(ids, ts, [0], [9], [1.0], 5) end
+  end
 end
