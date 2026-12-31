@@ -68,10 +68,9 @@ Elixir; the Zig layer never sees strings on the hot path.
   and it computes a windowed sum rather than row matches. It returns `0.0` when
   no right row falls in the window and when the symbol id is absent from the
   right side, so `0.0` does not distinguish an empty window from a true zero sum.
-- `wj_sum` symbol ids must be in `0..4_294_967_295`, and each left timestamp
-  minus `window_ns` must fit in a signed 64-bit integer. The native code does not
-  validate these ranges, so check them before the call. Negative symbol ids are
-  treated as `0`.
+- Keep `wj_sum` symbol ids in `0..4_294_967_295`, and each left timestamp minus
+  `window_ns` within the signed 64-bit range. Values outside these ranges,
+  including negative ids, are not supported, so check them before the call.
 
 Joining two small tables, one key at a time:
 
