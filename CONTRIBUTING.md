@@ -4,7 +4,8 @@ Thanks for looking. This repo follows the [SMC17 standards](https://github.com/S
 
 ## Build and test
 
-Requirements: Zig 0.16.0, Erlang/OTP 27+, Elixir 1.17+ (erl on PATH).
+Requirements: Zig 0.16.0, Erlang/OTP 27+, Elixir 1.18+ (erl on PATH). `mix.exs`
+requires `~> 1.18`.
 
 ```sh
 mix test

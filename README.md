@@ -48,6 +48,55 @@ ZkdbElixir.wj_sum(
 All sym arguments are pre-interned integer IDs. Symbol-to-ID mapping lives in
 Elixir; the Zig layer never sees strings on the hot path.
 
+### Join inputs and results
+
+- Timestamps are signed 64-bit integers. Left and right must use the same unit;
+  the `wj_sum` example uses nanoseconds. Float timestamps, and integers outside
+  the signed 64-bit range, raise `ArgumentError`.
+- `asof_join` expects `right_ts` in ascending order and does not sort or check
+  it. With unsorted timestamps the binary search can return a stale index, not
+  the latest match, or `nil` for a row that does have a match. To sort, sort the
+  right rows and their timestamps together, so the returned index still
+  addresses the right row.
+- `asof_join` returns one right row index per left timestamp. `nil` means no
+  right timestamp is `<=` the left one. An exact tie selects that row, and
+  duplicate right timestamps select the last of the duplicates.
+- `asof_join` works on one key's timeline at a time. Partition by key in Elixir
+  and carry the right rows alongside the returned indices; there is no key
+  argument and no row payload.
+- `wj_sum` sorts right rows per symbol itself, so it does not need sorted input,
+  and it computes a windowed sum rather than row matches. It returns `0.0` when
+  no right row falls in the window and when the symbol id is absent from the
+  right side, so `0.0` does not distinguish an empty window from a true zero sum.
+- Keep `wj_sum` symbol ids in `0..4_294_967_295`, and each left timestamp minus
+  `window_ns` within the signed 64-bit range. Values outside these ranges,
+  including negative ids, are not supported, so check them before the call.
+
+Joining two small tables, one key at a time:
+
+```elixir
+trades = [{1, 100}, {1, 250}, {2, 100}]
+quotes = [{1, 90, 10.0}, {1, 200, 11.0}, {2, 80, 20.0}]
+
+for sym <- [1, 2] do
+  left_ts = for {s, t} <- trades, s == sym, do: t
+  right = for {s, t, px} <- quotes, s == sym, do: {t, px}
+  # sort rows and timestamps together so the index still points at the row
+  right = Enum.sort_by(right, fn {t, _px} -> t end)
+  right_ts = Enum.map(right, fn {t, _px} -> t end)
+
+  prices =
+    ZkdbElixir.asof_join(left_ts, right_ts)
+    |> Enum.map(fn
+      nil -> nil
+      i -> right |> Enum.at(i) |> elem(1)
+    end)
+
+  {sym, prices}
+end
+# → [{1, [10.0, 11.0]}, {2, [20.0]}]
+```
+
 ## Architecture
 
 ```
@@ -68,7 +117,8 @@ on the BEAM scheduler.
 
 ## Build
 
-**Requirements**: Zig 0.16, Erlang/OTP 27+, Elixir 1.17+, with `erl` on PATH.
+**Requirements**: Zig 0.16, Erlang/OTP 27+, Elixir 1.18+ (`mix.exs` requires
+`~> 1.18`), with `erl` on PATH.
 
 ```sh
 mix test
